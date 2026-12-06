@@ -15,18 +15,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Compress
-import androidx.compose.material.icons.rounded.Grain
-import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Spa
 import androidx.compose.material.icons.rounded.Thermostat
-import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.WaterDrop
-import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material.icons.rounded.WbTwilight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -43,34 +36,20 @@ import androidx.compose.ui.unit.dp
 import `in`.satishyadav.vatavaranam.domain.model.AirQualityInfo
 import `in`.satishyadav.vatavaranam.domain.model.DailyForecast
 import `in`.satishyadav.vatavaranam.domain.model.HourlyForecast
-import `in`.satishyadav.vatavaranam.domain.model.WeatherCondition
 import `in`.satishyadav.vatavaranam.domain.model.WeatherReport
 import `in`.satishyadav.vatavaranam.domain.util.PressureUnit
 import `in`.satishyadav.vatavaranam.domain.util.TemperatureUnit
 import `in`.satishyadav.vatavaranam.domain.util.UnitConverter
 import `in`.satishyadav.vatavaranam.domain.util.UnitPreferences
 import `in`.satishyadav.vatavaranam.domain.util.WindSpeedUnit
+import `in`.satishyadav.vatavaranam.ui.components.weather_icons.AnimatedWeatherIcon
+import `in`.satishyadav.vatavaranam.ui.components.weather_icons.WmoWeatherMapper
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
-
-fun WeatherCondition.toIcon(isDay: Boolean = true): ImageVector = when (this) {
-    WeatherCondition.CLEAR_SKY,
-    WeatherCondition.MAINLY_CLEAR -> if (isDay) Icons.Rounded.WbSunny else Icons.Rounded.NightsStay
-    WeatherCondition.PARTLY_CLOUDY -> Icons.Rounded.WbTwilight
-    WeatherCondition.OVERCAST,
-    WeatherCondition.FOG -> Icons.Rounded.Cloud
-    WeatherCondition.DRIZZLE,
-    WeatherCondition.RAIN,
-    WeatherCondition.RAIN_SHOWERS,
-    WeatherCondition.FREEZING_RAIN -> Icons.Rounded.Grain
-    WeatherCondition.SNOW -> Icons.Rounded.AcUnit
-    WeatherCondition.THUNDERSTORM -> Icons.Rounded.Thunderstorm
-    WeatherCondition.UNKNOWN -> Icons.Rounded.Cloud
-}
 
 private fun formatLastUpdated(epochMillis: Long): String = runCatching {
     val formatter = DateTimeFormatter.ofPattern("hh:mm a", Locale.getDefault())
@@ -124,11 +103,11 @@ fun HeroWeatherCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Icon(
-                    imageVector = current.condition.toIcon(current.isDay),
-                    contentDescription = current.condition.label,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(48.dp)
+                AnimatedWeatherIcon(
+                    weatherCode = current.weatherCode,
+                    isDay = current.isDay,
+                    modifier = Modifier.size(64.dp),
+                    animate = true
                 )
             }
 
@@ -149,7 +128,7 @@ fun HeroWeatherCard(
                 )
                 Column(modifier = Modifier.padding(bottom = 10.dp)) {
                     Text(
-                        text = current.condition.label,
+                        text = WmoWeatherMapper.map(current.weatherCode, current.isDay).label,
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
@@ -201,7 +180,6 @@ fun HourlyForecastStrip(
         ) {
             items(hourly) { item ->
                 val hourLabel = item.time.substringAfter("T", item.time).take(5)
-                val condition = WeatherCondition.fromWmoCode(item.weatherCode)
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -217,11 +195,11 @@ fun HourlyForecastStrip(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Icon(
-                            imageVector = condition.toIcon(item.isDay),
-                            contentDescription = condition.label,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(22.dp)
+                        AnimatedWeatherIcon(
+                            weatherCode = item.weatherCode,
+                            isDay = item.isDay,
+                            modifier = Modifier.size(28.dp),
+                            animate = false
                         )
                         Text(
                             text = UnitConverter.formatTemperature(
@@ -428,7 +406,6 @@ fun DailyForecastCard(
                                 .getDisplayName(TextStyle.SHORT, Locale.getDefault())
                         }.getOrDefault(item.date)
                     }
-                    val condition = WeatherCondition.fromWmoCode(item.weatherCode)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
@@ -439,11 +416,11 @@ fun DailyForecastCard(
                             fontWeight = if (index == 0) FontWeight.SemiBold else FontWeight.Normal,
                             modifier = Modifier.width(72.dp)
                         )
-                        Icon(
-                            imageVector = condition.toIcon(),
-                            contentDescription = condition.label,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                        AnimatedWeatherIcon(
+                            weatherCode = item.weatherCode,
+                            isDay = true,
+                            modifier = Modifier.size(26.dp),
+                            animate = false
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Text(

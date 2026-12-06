@@ -31,9 +31,9 @@ import `in`.satishyadav.vatavaranam.data.local.VatavaranamDatabase
 import `in`.satishyadav.vatavaranam.data.remote.NetworkClientFactory
 import `in`.satishyadav.vatavaranam.data.remote.dto.ForecastResponseDto
 import `in`.satishyadav.vatavaranam.domain.model.SavedLocation
-import `in`.satishyadav.vatavaranam.domain.model.WeatherCondition
 import `in`.satishyadav.vatavaranam.domain.util.UnitConverter
 import `in`.satishyadav.vatavaranam.domain.util.UnitPreferences
+import `in`.satishyadav.vatavaranam.ui.components.weather_icons.WmoWeatherMapper
 import kotlinx.coroutines.flow.first
 
 private data class WidgetDisplayData(
@@ -71,7 +71,7 @@ class VatavaranamWidget : GlanceAppWidget() {
 
             WidgetDisplayData(
                 cityName = location.name,
-                conditionLabel = WeatherCondition.fromWmoCode(current.weatherCode).label,
+                conditionLabel = WmoWeatherMapper.map(current.weatherCode, current.isDay == 1).label,
                 currentTempFormatted = UnitConverter.formatTemperature(
                     current.temperature2m,
                     unitPrefs.temperatureUnit,
