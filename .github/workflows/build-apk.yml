@@ -124,7 +124,15 @@ jobs:
 
       - name: Build Signed Release APK
         run: |
-          ./gradlew assembleRelease --no-daemon
+          set -o pipefail
+          if ! ./gradlew assembleRelease --no-daemon 2>&1 | tee gradle-release.log; then
+            ERR_SUMMARY=$(grep -E "(^ERROR:|^e: |^> Task |FAILURE:|What went wrong:|^\* |Caused by:|Execution failed|Missing class)" gradle-release.log | head -n 40 | tr '\n' ' ')
+            if [ -z "$ERR_SUMMARY" ]; then
+              ERR_SUMMARY=$(tail -n 35 gradle-release.log | tr '\n' ' ')
+            fi
+            echo "::error title=Release Build Failure::$ERR_SUMMARY"
+            exit 1
+          fi
           cp app/build/outputs/apk/release/app-release.apk weather-release.apk
           sha256sum weather-release.apk > weather-release.apk.sha256
 
