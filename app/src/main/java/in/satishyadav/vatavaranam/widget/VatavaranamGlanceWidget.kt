@@ -140,7 +140,7 @@ class VatavaranamGlanceWidget : GlanceAppWidget() {
             conditionLabel = mapped.label,
             iconResId = iconForVisualType(mapped.visualType),
             currentTempFormatted = UnitConverter.formatTemperature(
-                current.temperatureC,
+                current.temperature2m,
                 unitPrefs.temperatureUnit,
                 includeSymbol = false
             ),
