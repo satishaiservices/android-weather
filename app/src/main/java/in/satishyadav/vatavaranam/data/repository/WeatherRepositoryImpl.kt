@@ -20,6 +20,7 @@ import `in`.satishyadav.vatavaranam.domain.model.SavedLocation
 import `in`.satishyadav.vatavaranam.domain.model.WeatherReport
 import `in`.satishyadav.vatavaranam.domain.repository.WeatherRepository
 import `in`.satishyadav.vatavaranam.widget.VatavaranamGlanceWidget
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -37,7 +38,8 @@ class WeatherRepositoryImpl(
     private val geocodingApi: GeocodingApi,
     private val savedLocationDao: SavedLocationDao,
     private val weatherCacheDao: WeatherCacheDao,
-    private val json: Json = NetworkClientFactory.json
+    private val json: Json = NetworkClientFactory.json,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : WeatherRepository {
 
     override fun observeSavedLocations(): Flow<List<SavedLocation>> =
@@ -86,18 +88,18 @@ class WeatherRepositoryImpl(
         }
 
     override suspend fun ensureSeededOrResolvePrimaryLocation(): SavedLocation =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             savedLocationDao.seedDefaultNewDelhiIfEmpty().toDomain()
         }
 
     override suspend fun getCachedWeather(location: SavedLocation): WeatherReport? =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             val cached = weatherCacheDao.getByLocationKey(location.locationKey) ?: return@withContext null
             decodeCachedReport(location, cached, isFromCache = true)
         }
 
     override suspend fun refreshWeather(location: SavedLocation): Result<WeatherReport> =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             try {
                 val (forecastDto, airQualityDto) = coroutineScope {
                     val forecastDeferred = async {
@@ -148,7 +150,7 @@ class WeatherRepositoryImpl(
         }
 
     override suspend fun searchCities(query: String): Result<List<GeocodedCity>> =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             runCatching {
                 geocodingApi.searchCities(name = query).results.map { dto ->
                     GeocodedCity(
@@ -165,7 +167,7 @@ class WeatherRepositoryImpl(
         }
 
     override suspend fun saveCity(city: GeocodedCity, pinToTop: Boolean): SavedLocation =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             savedLocationDao.saveCity(
                 entity = SavedLocationEntity.fromDomain(city.toSavedLocation()),
                 pinToTop = pinToTop
@@ -173,32 +175,32 @@ class WeatherRepositoryImpl(
         }
 
     override suspend fun saveOrUpdateCurrentGpsLocation(location: SavedLocation): SavedLocation =
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             savedLocationDao.upsertCurrentGps(
                 SavedLocationEntity.fromDomain(location.copy(isCurrentGps = true))
             ).toDomain()
         }
 
     override suspend fun pinLocation(id: Long) {
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             savedLocationDao.pinLocation(id)
         }
     }
 
     override suspend fun unpinLocation(id: Long) {
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             savedLocationDao.unpinLocation(id)
         }
     }
 
     override suspend fun reorderLocations(orderedIds: List<Long>) {
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             savedLocationDao.reorderLocations(orderedIds)
         }
     }
 
     override suspend fun deleteSavedLocation(id: Long) {
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             savedLocationDao.deleteById(id)
         }
     }

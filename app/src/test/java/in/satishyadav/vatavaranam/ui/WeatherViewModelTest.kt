@@ -64,7 +64,8 @@ class WeatherViewModelTest {
             airQualityApi = NetworkClientFactory.createAirQualityApi(airQualityServer.url("/").toString()),
             geocodingApi = NetworkClientFactory.createGeocodingApi(geocodingServer.url("/").toString()),
             savedLocationDao = database.savedLocationDao(),
-            weatherCacheDao = database.weatherCacheDao()
+            weatherCacheDao = database.weatherCacheDao(),
+            ioDispatcher = testDispatcher
         )
 
         viewModel = WeatherViewModel(
