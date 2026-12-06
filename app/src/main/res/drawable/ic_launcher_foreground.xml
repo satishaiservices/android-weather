@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- All artwork centered strictly inside the 72dp safe zone (18..90) -->
+    <!-- Soft Coffee Gold solar halo -->
+    <path
+        android:pathData="M61,27 A16,16 0 1,0 61,59 A16,16 0 1,0 61,27 Z"
+        android:fillColor="#DFB48C"
+        android:fillAlpha="0.22" />
+
+    <!-- Radiant Coffee Gold sun rays -->
+    <path
+        android:pathData="M61,25 L61,29 M73.5,30.5 L70.7,33.3 M78.5,43 L74.5,43 M48.5,30.5 L51.3,33.3 M44.5,43 L48.5,43"
+        android:strokeWidth="2.1"
+        android:strokeColor="#F0CAA5"
+        android:strokeLineCap="round" />
+
+    <!-- Coffee Gold radiant sun disk -->
+    <path android:pathData="M61,31.5 A11.5,11.5 0 1,0 61,54.5 A11.5,11.5 0 1,0 61,31.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="59"
+                android:centerY="38"
+                android:gradientRadius="16"
+                android:type="radial">
+                <item
+                    android:color="#F0CAA5"
+                    android:offset="0.0" />
+                <item
+                    android:color="#DFB48C"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Rear cloud silhouette layer -->
+    <path
+        android:pathData="M35,61 C28.5,61 24.5,56.5 24.5,51 C24.5,45.8 28.4,41.6 33.4,41.1 C35.5,35.6 40.8,32 46.8,32 C54.1,32 60.1,37.4 61.1,44.4 C65.8,44.9 69.5,48.8 69.5,53.6 C69.5,58 65.9,61 61.4,61 Z"
+        android:fillColor="#DFB48C"
+        android:fillAlpha="0.35" />
+
+    <!-- Smooth foreground layered cloud silhouette -->
+    <path android:pathData="M36,63 C29.4,63 25,58.4 25,52.7 C25,47.6 28.9,43.3 34.1,42.7 C36.3,37.2 41.7,33.6 47.7,33.6 C54.9,33.6 60.8,38.9 61.9,45.9 C66.8,46.4 70.6,50.3 70.6,55.2 C70.6,59.7 66.9,63 62.1,63 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="48"
+                android:endY="63"
+                android:startX="44"
+                android:startY="34"
+                android:type="linear">
+                <item
+                    android:color="#FAF4EE"
+                    android:offset="0.0" />
+                <item
+                    android:color="#EFE4D8"
+                    android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Primary wind-wave arc -->
+    <path
+        android:pathData="M29,70.5 C38,67.2 49,73.8 60,70.2 C66,68.2 71,69.2 74.5,72"
+        android:strokeWidth="2.4"
+        android:strokeColor="#F0CAA5"
+        android:strokeLineCap="round" />
+
+    <!-- Secondary subtle wind-wave arc -->
+    <path
+        android:pathData="M35,76.5 C43,74.2 52,78.5 62,76.2 C66,75.3 69.5,75.8 72,77.2"
+        android:strokeWidth="1.8"
+        android:strokeColor="#DFB48C"
+        android:strokeAlpha="0.8"
+        android:strokeLineCap="round" />
+</vector>
