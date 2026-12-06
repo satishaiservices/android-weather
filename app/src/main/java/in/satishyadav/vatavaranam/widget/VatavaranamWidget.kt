@@ -26,31 +26,70 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import `in`.satishyadav.vatavaranam.MainActivity
+import `in`.satishyadav.vatavaranam.data.local.UnitPreferencesRepository
 import `in`.satishyadav.vatavaranam.data.local.VatavaranamDatabase
 import `in`.satishyadav.vatavaranam.data.remote.NetworkClientFactory
-import `in`.satishyadav.vatavaranam.domain.model.WeatherSnapshot
-import kotlin.math.roundToInt
+import `in`.satishyadav.vatavaranam.data.remote.dto.ForecastResponseDto
+import `in`.satishyadav.vatavaranam.domain.model.SavedLocation
+import `in`.satishyadav.vatavaranam.domain.model.WeatherCondition
+import `in`.satishyadav.vatavaranam.domain.util.UnitConverter
+import `in`.satishyadav.vatavaranam.domain.util.UnitPreferences
+import kotlinx.coroutines.flow.first
+
+private data class WidgetDisplayData(
+    val cityName: String,
+    val conditionLabel: String,
+    val currentTempFormatted: String,
+    val summaryLine: String
+)
 
 class VatavaranamWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val snapshot = runCatching {
+        val displayData = runCatching {
             val db = VatavaranamDatabase.build(context)
-            val cached = db.weatherDao().getCacheOnce()
-            cached?.let {
-                NetworkClientFactory.json.decodeFromString<WeatherSnapshot>(it.snapshotJson)
+            val cached = db.weatherCacheDao().getLatestOnce() ?: return@runCatching null
+            val location = db.savedLocationDao().getAllOnce()
+                .map { it.toDomain() }
+                .firstOrNull { it.locationKey == cached.locationKey }
+                ?: SavedLocation.DEFAULT_NEW_DELHI
+            val forecast = NetworkClientFactory.json.decodeFromString<ForecastResponseDto>(cached.forecastJson)
+            val current = forecast.current ?: return@runCatching null
+            val unitPrefs = runCatching {
+                UnitPreferencesRepository(context).preferencesFlow.first()
+            }.getOrDefault(UnitPreferences())
+
+            val highC = forecast.daily?.temperature2mMax?.firstOrNull()
+            val lowC = forecast.daily?.temperature2mMin?.firstOrNull()
+            val windFormatted = UnitConverter.formatWindSpeed(current.windSpeed10m, unitPrefs.windSpeedUnit)
+            val summary = if (highC != null && lowC != null) {
+                "H:${UnitConverter.formatTemperature(highC, unitPrefs.temperatureUnit, includeSymbol = false)} " +
+                    "L:${UnitConverter.formatTemperature(lowC, unitPrefs.temperatureUnit, includeSymbol = false)} • $windFormatted"
+            } else {
+                "$windFormatted • Humidity ${current.relativeHumidity2m}%"
             }
+
+            WidgetDisplayData(
+                cityName = location.name,
+                conditionLabel = WeatherCondition.fromWmoCode(current.weatherCode).label,
+                currentTempFormatted = UnitConverter.formatTemperature(
+                    current.temperature2m,
+                    unitPrefs.temperatureUnit,
+                    includeSymbol = false
+                ),
+                summaryLine = summary
+            )
         }.getOrNull()
 
         provideContent {
             GlanceTheme {
-                WidgetContent(snapshot = snapshot)
+                WidgetContent(data = displayData)
             }
         }
     }
 
     @Composable
-    private fun WidgetContent(snapshot: WeatherSnapshot?) {
+    private fun WidgetContent(data: WidgetDisplayData?) {
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
@@ -59,7 +98,7 @@ class VatavaranamWidget : GlanceAppWidget() {
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (snapshot == null) {
+            if (data == null) {
                 Text(
                     text = "Vātāvaraṇam",
                     style = TextStyle(
@@ -83,7 +122,7 @@ class VatavaranamWidget : GlanceAppWidget() {
                 ) {
                     Column(modifier = GlanceModifier.defaultWeight()) {
                         Text(
-                            text = snapshot.locationName,
+                            text = data.cityName,
                             style = TextStyle(
                                 color = GlanceTheme.colors.onSurface,
                                 fontSize = 15.sp,
@@ -91,7 +130,7 @@ class VatavaranamWidget : GlanceAppWidget() {
                             )
                         )
                         Text(
-                            text = snapshot.condition.label,
+                            text = data.conditionLabel,
                             style = TextStyle(
                                 color = GlanceTheme.colors.onSurfaceVariant,
                                 fontSize = 12.sp
@@ -99,7 +138,7 @@ class VatavaranamWidget : GlanceAppWidget() {
                         )
                     }
                     Text(
-                        text = "${snapshot.currentTempC.roundToInt()}°",
+                        text = data.currentTempFormatted,
                         style = TextStyle(
                             color = GlanceTheme.colors.primary,
                             fontSize = 30.sp,
@@ -108,14 +147,8 @@ class VatavaranamWidget : GlanceAppWidget() {
                     )
                 }
                 Spacer(modifier = GlanceModifier.height(6.dp))
-                val today = snapshot.daily.firstOrNull()
-                val summary = if (today != null) {
-                    "H:${today.tempMaxC.roundToInt()}°  L:${today.tempMinC.roundToInt()}°  •  Wind ${snapshot.windSpeedKmh.roundToInt()} km/h"
-                } else {
-                    "Wind ${snapshot.windSpeedKmh.roundToInt()} km/h • Humidity ${snapshot.humidityPercent}%"
-                }
                 Text(
-                    text = summary,
+                    text = data.summaryLine,
                     style = TextStyle(
                         color = GlanceTheme.colors.onSurfaceVariant,
                         fontSize = 11.sp

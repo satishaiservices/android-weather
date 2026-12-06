@@ -1,15 +1,16 @@
 package `in`.satishyadav.vatavaranam.di
 
 import android.content.Context
+import `in`.satishyadav.vatavaranam.data.local.UnitPreferencesRepository
 import `in`.satishyadav.vatavaranam.data.local.VatavaranamDatabase
-import `in`.satishyadav.vatavaranam.data.location.AndroidLocationProvider
+import `in`.satishyadav.vatavaranam.data.location.DeviceLocationProvider
 import `in`.satishyadav.vatavaranam.data.remote.NetworkClientFactory
 import `in`.satishyadav.vatavaranam.data.repository.WeatherRepositoryImpl
 import `in`.satishyadav.vatavaranam.domain.repository.WeatherRepository
 import `in`.satishyadav.vatavaranam.domain.usecase.ManageSavedLocationsUseCase
 import `in`.satishyadav.vatavaranam.domain.usecase.ObserveWeatherUseCase
 import `in`.satishyadav.vatavaranam.domain.usecase.RefreshWeatherUseCase
-import `in`.satishyadav.vatavaranam.domain.usecase.SearchLocationsUseCase
+import `in`.satishyadav.vatavaranam.domain.usecase.SearchCitiesUseCase
 import `in`.satishyadav.vatavaranam.ui.theme.DayNightScheduler
 import `in`.satishyadav.vatavaranam.ui.theme.ThemePreferencesRepository
 
@@ -24,6 +25,10 @@ class AppContainer(context: Context) {
         ThemePreferencesRepository(appContext)
     }
 
+    val unitPreferencesRepository: UnitPreferencesRepository by lazy {
+        UnitPreferencesRepository(appContext)
+    }
+
     val dayNightScheduler: DayNightScheduler by lazy {
         DayNightScheduler(appContext)
     }
@@ -32,20 +37,22 @@ class AppContainer(context: Context) {
         VatavaranamDatabase.build(appContext)
     }
 
-    val locationProvider: AndroidLocationProvider by lazy {
-        AndroidLocationProvider(appContext)
+    val locationProvider: DeviceLocationProvider by lazy {
+        DeviceLocationProvider(appContext)
     }
 
     private val forecastApi by lazy { NetworkClientFactory.createForecastApi() }
+    private val airQualityApi by lazy { NetworkClientFactory.createAirQualityApi() }
     private val geocodingApi by lazy { NetworkClientFactory.createGeocodingApi() }
 
     val weatherRepository: WeatherRepository by lazy {
         WeatherRepositoryImpl(
             context = appContext,
             forecastApi = forecastApi,
+            airQualityApi = airQualityApi,
             geocodingApi = geocodingApi,
-            weatherDao = database.weatherDao(),
-            savedLocationDao = database.savedLocationDao()
+            savedLocationDao = database.savedLocationDao(),
+            weatherCacheDao = database.weatherCacheDao()
         )
     }
 
@@ -57,8 +64,8 @@ class AppContainer(context: Context) {
         RefreshWeatherUseCase(weatherRepository)
     }
 
-    val searchLocationsUseCase: SearchLocationsUseCase by lazy {
-        SearchLocationsUseCase(weatherRepository)
+    val searchCitiesUseCase: SearchCitiesUseCase by lazy {
+        SearchCitiesUseCase(weatherRepository)
     }
 
     val manageSavedLocationsUseCase: ManageSavedLocationsUseCase by lazy {

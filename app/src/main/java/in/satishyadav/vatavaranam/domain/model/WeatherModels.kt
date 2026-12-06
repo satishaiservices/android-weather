@@ -1,6 +1,6 @@
 package `in`.satishyadav.vatavaranam.domain.model
 
-import kotlinx.serialization.Serializable
+import java.util.Locale
 
 /**
  * WMO Weather Interpretation Codes (WW) used by Open-Meteo.
@@ -37,85 +37,177 @@ enum class WeatherCondition(val label: String) {
     }
 }
 
-@Serializable
-data class LocationPoint(
-    val latitude: Double,
-    val longitude: Double,
-    val displayName: String,
-    val region: String = "",
-    val country: String = ""
-) {
-    val subtitle: String
-        get() = listOf(region, country).filter { it.isNotBlank() }.joinToString(", ")
+enum class AqiCategory(val label: String) {
+    GOOD("Good"),
+    MODERATE("Moderate"),
+    UNHEALTHY_FOR_SENSITIVE_GROUPS("Unhealthy for Sensitive Groups"),
+    UNHEALTHY("Unhealthy"),
+    VERY_UNHEALTHY("Very Unhealthy"),
+    HAZARDOUS("Hazardous");
 
     companion object {
-        val DEFAULT_FALLBACK = LocationPoint(
-            latitude = 28.6139,
-            longitude = 77.2090,
-            displayName = "New Delhi",
-            region = "Delhi",
-            country = "India"
-        )
+        fun fromUsAqi(usAqi: Int): AqiCategory = when {
+            usAqi <= 50 -> GOOD
+            usAqi <= 100 -> MODERATE
+            usAqi <= 150 -> UNHEALTHY_FOR_SENSITIVE_GROUPS
+            usAqi <= 200 -> UNHEALTHY
+            usAqi <= 300 -> VERY_UNHEALTHY
+            else -> HAZARDOUS
+        }
     }
 }
 
-@Serializable
-data class HourlyForecast(
-    val isoTime: String,
+data class AirQualityInfo(
+    val usAqi: Int,
+    val europeanAqi: Int,
+    val pm10: Double,
+    val pm25: Double,
+    val carbonMonoxide: Double,
+    val nitrogenDioxide: Double,
+    val sulphurDioxide: Double,
+    val ozone: Double
+) {
+    val category: AqiCategory
+        get() = AqiCategory.fromUsAqi(usAqi)
+}
+
+data class CurrentWeather(
+    val time: String,
     val temperatureC: Double,
-    val weatherCode: Int,
-    val precipitationProbability: Int,
-    val windSpeedKmh: Double
-)
-
-@Serializable
-data class DailyForecast(
-    val isoDate: String,
-    val weatherCode: Int,
-    val tempMaxC: Double,
-    val tempMinC: Double,
-    val precipitationProbabilityMax: Int,
-    val uvIndexMax: Double,
-    val sunriseIso: String,
-    val sunsetIso: String
-)
-
-@Serializable
-data class WeatherSnapshot(
-    val locationName: String,
-    val regionLabel: String,
-    val latitude: Double,
-    val longitude: Double,
-    val currentTempC: Double,
-    val apparentTempC: Double,
-    val humidityPercent: Int,
-    val windSpeedKmh: Double,
-    val surfacePressureHpa: Double,
-    val weatherCode: Int,
+    val relativeHumidityPercent: Int,
+    val apparentTemperatureC: Double,
     val isDay: Boolean,
-    val uvIndex: Double,
-    val hourly: List<HourlyForecast>,
-    val daily: List<DailyForecast>,
-    val fetchedAtEpochMillis: Long
+    val precipitationMm: Double,
+    val rainMm: Double,
+    val showersMm: Double,
+    val snowfallCm: Double,
+    val weatherCode: Int,
+    val cloudCoverPercent: Int,
+    val pressureMslHpa: Double,
+    val surfacePressureHpa: Double,
+    val windSpeedKmh: Double,
+    val windDirectionDegrees: Int,
+    val windGustsKmh: Double
 ) {
     val condition: WeatherCondition
         get() = WeatherCondition.fromWmoCode(weatherCode)
 }
 
+data class HourlyForecast(
+    val time: String,
+    val temperatureC: Double,
+    val apparentTemperatureC: Double,
+    val precipitationProbabilityPercent: Int,
+    val precipitationMm: Double,
+    val weatherCode: Int,
+    val visibilityMeters: Double,
+    val uvIndex: Double,
+    val isDay: Boolean
+)
+
+data class DailyForecast(
+    val date: String,
+    val weatherCode: Int,
+    val tempMaxC: Double,
+    val tempMinC: Double,
+    val apparentTempMaxC: Double,
+    val apparentTempMinC: Double,
+    val sunrise: String,
+    val sunset: String,
+    val uvIndexMax: Double,
+    val precipitationSumMm: Double,
+    val precipitationProbabilityMaxPercent: Int,
+    val windSpeedMaxKmh: Double
+)
+
 data class SavedLocation(
     val id: Long = 0,
     val name: String,
-    val region: String,
-    val country: String,
+    val admin1: String = "",
+    val country: String = "",
+    val countryCode: String = "",
     val latitude: Double,
     val longitude: Double,
-    val isPrimary: Boolean
+    val isCurrentGps: Boolean = false,
+    val sortOrder: Int = 0,
+    val addedAt: Long = 0L
 ) {
-    fun toLocationPoint(): LocationPoint = LocationPoint(
-        latitude = latitude,
-        longitude = longitude,
-        displayName = name,
-        region = region,
-        country = country
-    )
+    val locationKey: String
+        get() = buildLocationKey(latitude, longitude)
+
+    val subtitle: String
+        get() = listOf(admin1, country).filter { it.isNotBlank() }.joinToString(", ")
+
+    val flagEmoji: String
+        get() = GeocodedCity.countryCodeToFlagEmoji(countryCode)
+
+    companion object {
+        fun buildLocationKey(latitude: Double, longitude: Double): String =
+            String.format(Locale.US, "%.4f,%.4f", latitude, longitude)
+
+        val DEFAULT_NEW_DELHI = SavedLocation(
+            id = 0,
+            name = "New Delhi",
+            admin1 = "Delhi",
+            country = "India",
+            countryCode = "IN",
+            latitude = 28.6139,
+            longitude = 77.2090,
+            isCurrentGps = false,
+            sortOrder = 0,
+            addedAt = 0L
+        )
+    }
 }
+
+data class GeocodedCity(
+    val id: Long,
+    val name: String,
+    val admin1: String = "",
+    val country: String = "",
+    val countryCode: String = "",
+    val latitude: Double,
+    val longitude: Double
+) {
+    val subtitle: String
+        get() = listOf(admin1, country).filter { it.isNotBlank() }.joinToString(", ")
+
+    val flagEmoji: String
+        get() = countryCodeToFlagEmoji(countryCode)
+
+    fun toSavedLocation(sortOrder: Int = 0, addedAt: Long = System.currentTimeMillis()): SavedLocation =
+        SavedLocation(
+            name = name,
+            admin1 = admin1,
+            country = country,
+            countryCode = countryCode,
+            latitude = latitude,
+            longitude = longitude,
+            isCurrentGps = false,
+            sortOrder = sortOrder,
+            addedAt = addedAt
+        )
+
+    companion object {
+        fun countryCodeToFlagEmoji(countryCode: String): String {
+            val normalized = countryCode.trim().uppercase(Locale.US)
+            if (normalized.length != 2 || normalized.any { it !in 'A'..'Z' }) {
+                return ""
+            }
+            val first = Character.codePointAt(normalized, 0) - 'A'.code + 0x1F1E6
+            val second = Character.codePointAt(normalized, 1) - 'A'.code + 0x1F1E6
+            return String(Character.toChars(first)) + String(Character.toChars(second))
+        }
+    }
+}
+
+data class WeatherReport(
+    val location: SavedLocation,
+    val timezone: String,
+    val current: CurrentWeather,
+    val hourly: List<HourlyForecast>,
+    val daily: List<DailyForecast>,
+    val airQuality: AirQualityInfo?,
+    val updatedAtEpochMillis: Long,
+    val isFromCache: Boolean = false
+)

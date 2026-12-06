@@ -39,6 +39,7 @@ fun VatavaranamNavHost(
                     observeWeatherUseCase = container.observeWeatherUseCase,
                     refreshWeatherUseCase = container.refreshWeatherUseCase,
                     manageSavedLocationsUseCase = container.manageSavedLocationsUseCase,
+                    unitPreferencesRepository = container.unitPreferencesRepository,
                     locationProvider = container.locationProvider
                 )
             )
@@ -54,7 +55,7 @@ fun VatavaranamNavHost(
         composable<LocationSearchRoute> {
             val searchViewModel: LocationSearchViewModel = viewModel(
                 factory = LocationSearchViewModel.Factory(
-                    searchLocationsUseCase = container.searchLocationsUseCase,
+                    searchCitiesUseCase = container.searchCitiesUseCase,
                     manageSavedLocationsUseCase = container.manageSavedLocationsUseCase
                 )
             )

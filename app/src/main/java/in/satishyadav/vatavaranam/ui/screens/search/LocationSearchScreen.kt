@@ -12,12 +12,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -109,7 +112,7 @@ fun LocationSearchScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    items(uiState.searchResults) { location ->
+                    items(uiState.searchResults, key = { "${it.id}_${it.latitude}_${it.longitude}" }) { city ->
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surface,
@@ -121,7 +124,7 @@ fun LocationSearchScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
-                                    viewModel.selectLocation(location, onNavigateBack)
+                                    viewModel.addCity(city, onNavigateBack)
                                 }
                         ) {
                             Row(
@@ -135,14 +138,19 @@ fun LocationSearchScreen(
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
+                                    val title = if (city.flagEmoji.isNotBlank()) {
+                                        "${city.flagEmoji} ${city.name}"
+                                    } else {
+                                        city.name
+                                    }
                                     Text(
-                                        text = location.displayName,
+                                        text = title,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Medium
                                     )
-                                    if (location.subtitle.isNotBlank()) {
+                                    if (city.subtitle.isNotBlank()) {
                                         Text(
-                                            text = location.subtitle,
+                                            text = city.subtitle,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -162,11 +170,11 @@ fun LocationSearchScreen(
                             modifier = Modifier.padding(top = 6.dp)
                         )
                     }
-                    items(uiState.savedLocations, key = { it.id }) { saved ->
-                        val point = saved.toLocationPoint()
+                    itemsIndexed(uiState.savedLocations, key = { _, item -> item.id }) { index, saved ->
+                        val isPinnedTop = index == 0
                         Surface(
                             shape = RoundedCornerShape(16.dp),
-                            color = if (saved.isPrimary) {
+                            color = if (isPinnedTop) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
                                 MaterialTheme.colorScheme.surface
@@ -179,7 +187,7 @@ fun LocationSearchScreen(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
-                                    viewModel.selectLocation(point, onNavigateBack)
+                                    viewModel.selectSavedLocation(saved, onNavigateBack)
                                 }
                         ) {
                             Row(
@@ -187,26 +195,39 @@ fun LocationSearchScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = if (saved.isPrimary) {
-                                        Icons.Rounded.Star
-                                    } else {
-                                        Icons.Rounded.LocationOn
+                                    imageVector = when {
+                                        saved.isCurrentGps -> Icons.Rounded.MyLocation
+                                        isPinnedTop -> Icons.Rounded.Star
+                                        else -> Icons.Rounded.LocationOn
                                     },
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
+                                    val title = if (saved.flagEmoji.isNotBlank()) {
+                                        "${saved.flagEmoji} ${saved.name}"
+                                    } else {
+                                        saved.name
+                                    }
                                     Text(
-                                        text = saved.name,
+                                        text = title,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Medium
                                     )
-                                    if (point.subtitle.isNotBlank()) {
+                                    if (saved.subtitle.isNotBlank()) {
                                         Text(
-                                            text = point.subtitle,
+                                            text = saved.subtitle,
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                                if (!isPinnedTop) {
+                                    IconButton(onClick = { viewModel.pinLocation(saved.id) }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PushPin,
+                                            contentDescription = "Pin to top"
                                         )
                                     }
                                 }

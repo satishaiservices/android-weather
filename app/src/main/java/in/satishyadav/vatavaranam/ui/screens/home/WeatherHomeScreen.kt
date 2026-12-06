@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,10 +45,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import `in`.satishyadav.vatavaranam.ui.components.AboutDialog
+import `in`.satishyadav.vatavaranam.ui.components.AirQualityCard
 import `in`.satishyadav.vatavaranam.ui.components.AtmosphericMetricsGrid
 import `in`.satishyadav.vatavaranam.ui.components.DailyForecastCard
 import `in`.satishyadav.vatavaranam.ui.components.HeroWeatherCard
 import `in`.satishyadav.vatavaranam.ui.components.HourlyForecastStrip
+import `in`.satishyadav.vatavaranam.ui.components.UnitSettingsDialog
 import `in`.satishyadav.vatavaranam.ui.theme.LocalVatavaranamTheme
 import `in`.satishyadav.vatavaranam.ui.theme.ThemeFamily
 import `in`.satishyadav.vatavaranam.ui.theme.ThemeMode
@@ -67,6 +70,7 @@ fun WeatherHomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showThemePicker by remember { mutableStateOf(false) }
+    var showUnitSettings by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -136,6 +140,12 @@ fun WeatherHomeScreen(
                             contentDescription = "Refresh weather"
                         )
                     }
+                    IconButton(onClick = { showUnitSettings = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Measurement units"
+                        )
+                    }
                     IconButton(onClick = { showThemePicker = true }) {
                         Icon(
                             imageVector = Icons.Rounded.Palette,
@@ -157,12 +167,12 @@ fun WeatherHomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (uiState.isLoading && uiState.snapshot != null) {
+            if (uiState.isLoading && uiState.report != null) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
 
-            val snapshot = uiState.snapshot
-            if (snapshot == null) {
+            val report = uiState.report
+            if (report == null) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
@@ -191,14 +201,47 @@ fun WeatherHomeScreen(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    item { HeroWeatherCard(snapshot = snapshot) }
-                    item { HourlyForecastStrip(hourly = snapshot.hourly) }
-                    item { AtmosphericMetricsGrid(snapshot = snapshot) }
-                    item { DailyForecastCard(daily = snapshot.daily) }
+                    item {
+                        HeroWeatherCard(
+                            report = report,
+                            unitPreferences = uiState.unitPreferences
+                        )
+                    }
+                    item {
+                        HourlyForecastStrip(
+                            hourly = report.hourly,
+                            unitPreferences = uiState.unitPreferences
+                        )
+                    }
+                    item {
+                        AtmosphericMetricsGrid(
+                            report = report,
+                            unitPreferences = uiState.unitPreferences
+                        )
+                    }
+                    item {
+                        AirQualityCard(airQuality = report.airQuality)
+                    }
+                    item {
+                        DailyForecastCard(
+                            daily = report.daily,
+                            unitPreferences = uiState.unitPreferences
+                        )
+                    }
                     item { Spacer(modifier = Modifier.height(16.dp)) }
                 }
             }
         }
+    }
+
+    if (showUnitSettings) {
+        UnitSettingsDialog(
+            unitPreferences = uiState.unitPreferences,
+            onSelectTemperatureUnit = viewModel::setTemperatureUnit,
+            onSelectWindSpeedUnit = viewModel::setWindSpeedUnit,
+            onSelectPressureUnit = viewModel::setPressureUnit,
+            onDismiss = { showUnitSettings = false }
+        )
     }
 
     if (showThemePicker) {

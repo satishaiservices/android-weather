@@ -3,11 +3,16 @@ package `in`.satishyadav.vatavaranam.ui.screens.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import `in`.satishyadav.vatavaranam.data.location.AndroidLocationProvider
-import `in`.satishyadav.vatavaranam.domain.model.WeatherSnapshot
+import `in`.satishyadav.vatavaranam.data.local.UnitPreferencesRepository
+import `in`.satishyadav.vatavaranam.data.location.DeviceLocationProvider
+import `in`.satishyadav.vatavaranam.domain.model.WeatherReport
 import `in`.satishyadav.vatavaranam.domain.usecase.ManageSavedLocationsUseCase
 import `in`.satishyadav.vatavaranam.domain.usecase.ObserveWeatherUseCase
 import `in`.satishyadav.vatavaranam.domain.usecase.RefreshWeatherUseCase
+import `in`.satishyadav.vatavaranam.domain.util.PressureUnit
+import `in`.satishyadav.vatavaranam.domain.util.TemperatureUnit
+import `in`.satishyadav.vatavaranam.domain.util.UnitPreferences
+import `in`.satishyadav.vatavaranam.domain.util.WindSpeedUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +21,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 data class WeatherHomeUiState(
-    val snapshot: WeatherSnapshot? = null,
+    val report: WeatherReport? = null,
+    val unitPreferences: UnitPreferences = UnitPreferences(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -25,19 +31,22 @@ class WeatherHomeViewModel(
     observeWeatherUseCase: ObserveWeatherUseCase,
     private val refreshWeatherUseCase: RefreshWeatherUseCase,
     private val manageSavedLocationsUseCase: ManageSavedLocationsUseCase,
-    private val locationProvider: AndroidLocationProvider
+    private val unitPreferencesRepository: UnitPreferencesRepository,
+    private val locationProvider: DeviceLocationProvider
 ) : ViewModel() {
 
     private val isLoading = MutableStateFlow(false)
     private val errorMessage = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<WeatherHomeUiState> = combine(
-        observeWeatherUseCase(),
+        observeWeatherUseCase.observeLatest(),
+        unitPreferencesRepository.preferencesFlow,
         isLoading,
         errorMessage
-    ) { snapshot, loading, error ->
+    ) { report, units, loading, error ->
         WeatherHomeUiState(
-            snapshot = snapshot,
+            report = report,
+            unitPreferences = units,
             isLoading = loading,
             errorMessage = error
         )
@@ -67,18 +76,30 @@ class WeatherHomeViewModel(
         viewModelScope.launch {
             isLoading.value = true
             errorMessage.value = null
-            val currentPoint = locationProvider.getCurrentLocationPoint()
+            val currentPoint = locationProvider.getCurrentLocation()
             if (currentPoint == null) {
                 errorMessage.value = "Location unavailable. Grant location permission or search for a city."
                 isLoading.value = false
                 return@launch
             }
-            val result = manageSavedLocationsUseCase.selectLocation(currentPoint)
+            val result = manageSavedLocationsUseCase.updateCurrentGpsLocation(currentPoint)
             result.onFailure { throwable ->
                 errorMessage.value = throwable.localizedMessage ?: "Unable to fetch weather for your location."
             }
             isLoading.value = false
         }
+    }
+
+    fun setTemperatureUnit(unit: TemperatureUnit) {
+        viewModelScope.launch { unitPreferencesRepository.setTemperatureUnit(unit) }
+    }
+
+    fun setWindSpeedUnit(unit: WindSpeedUnit) {
+        viewModelScope.launch { unitPreferencesRepository.setWindSpeedUnit(unit) }
+    }
+
+    fun setPressureUnit(unit: PressureUnit) {
+        viewModelScope.launch { unitPreferencesRepository.setPressureUnit(unit) }
     }
 
     fun dismissError() {
@@ -89,7 +110,8 @@ class WeatherHomeViewModel(
         private val observeWeatherUseCase: ObserveWeatherUseCase,
         private val refreshWeatherUseCase: RefreshWeatherUseCase,
         private val manageSavedLocationsUseCase: ManageSavedLocationsUseCase,
-        private val locationProvider: AndroidLocationProvider
+        private val unitPreferencesRepository: UnitPreferencesRepository,
+        private val locationProvider: DeviceLocationProvider
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
@@ -97,6 +119,7 @@ class WeatherHomeViewModel(
                 observeWeatherUseCase = observeWeatherUseCase,
                 refreshWeatherUseCase = refreshWeatherUseCase,
                 manageSavedLocationsUseCase = manageSavedLocationsUseCase,
+                unitPreferencesRepository = unitPreferencesRepository,
                 locationProvider = locationProvider
             ) as T
     }

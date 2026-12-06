@@ -1,23 +1,30 @@
 package `in`.satishyadav.vatavaranam.data.repository
 
 import android.content.Context
+import `in`.satishyadav.vatavaranam.data.local.CachedWeatherEntity
 import `in`.satishyadav.vatavaranam.data.local.SavedLocationDao
 import `in`.satishyadav.vatavaranam.data.local.SavedLocationEntity
-import `in`.satishyadav.vatavaranam.data.local.WeatherCacheEntity
-import `in`.satishyadav.vatavaranam.data.local.WeatherDao
+import `in`.satishyadav.vatavaranam.data.local.WeatherCacheDao
+import `in`.satishyadav.vatavaranam.data.remote.AirQualityApi
+import `in`.satishyadav.vatavaranam.data.remote.ForecastApi
+import `in`.satishyadav.vatavaranam.data.remote.GeocodingApi
 import `in`.satishyadav.vatavaranam.data.remote.NetworkClientFactory
-import `in`.satishyadav.vatavaranam.data.remote.OpenMeteoApi
-import `in`.satishyadav.vatavaranam.data.remote.OpenMeteoGeocodingApi
-import `in`.satishyadav.vatavaranam.data.remote.dto.OpenMeteoForecastResponse
+import `in`.satishyadav.vatavaranam.data.remote.dto.AirQualityResponseDto
+import `in`.satishyadav.vatavaranam.data.remote.dto.ForecastResponseDto
+import `in`.satishyadav.vatavaranam.domain.model.AirQualityInfo
+import `in`.satishyadav.vatavaranam.domain.model.CurrentWeather
 import `in`.satishyadav.vatavaranam.domain.model.DailyForecast
+import `in`.satishyadav.vatavaranam.domain.model.GeocodedCity
 import `in`.satishyadav.vatavaranam.domain.model.HourlyForecast
-import `in`.satishyadav.vatavaranam.domain.model.LocationPoint
 import `in`.satishyadav.vatavaranam.domain.model.SavedLocation
-import `in`.satishyadav.vatavaranam.domain.model.WeatherSnapshot
+import `in`.satishyadav.vatavaranam.domain.model.WeatherReport
 import `in`.satishyadav.vatavaranam.domain.repository.WeatherRepository
 import `in`.satishyadav.vatavaranam.widget.VatavaranamWidget
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -25,99 +32,151 @@ import kotlinx.serialization.json.Json
 
 class WeatherRepositoryImpl(
     private val context: Context,
-    private val forecastApi: OpenMeteoApi,
-    private val geocodingApi: OpenMeteoGeocodingApi,
-    private val weatherDao: WeatherDao,
+    private val forecastApi: ForecastApi,
+    private val airQualityApi: AirQualityApi,
+    private val geocodingApi: GeocodingApi,
     private val savedLocationDao: SavedLocationDao,
+    private val weatherCacheDao: WeatherCacheDao,
     private val json: Json = NetworkClientFactory.json
 ) : WeatherRepository {
 
-    override fun observeCachedWeather(): Flow<WeatherSnapshot?> =
-        weatherDao.observeCache().map { entity ->
-            entity?.let {
-                runCatching { json.decodeFromString<WeatherSnapshot>(it.snapshotJson) }.getOrNull()
-            }
-        }
-
     override fun observeSavedLocations(): Flow<List<SavedLocation>> =
-        savedLocationDao.observeAll().map { entities ->
-            entities.map { entity ->
-                SavedLocation(
-                    id = entity.id,
-                    name = entity.name,
-                    region = entity.region,
-                    country = entity.country,
-                    latitude = entity.latitude,
-                    longitude = entity.longitude,
-                    isPrimary = entity.isPrimary
-                )
-            }
+        savedLocationDao.observeAll().map { list -> list.map { it.toDomain() } }
+
+    override fun observeCachedWeather(locationKey: String): Flow<WeatherReport?> =
+        combine(
+            savedLocationDao.observeAll(),
+            weatherCacheDao.observeByLocationKey(locationKey)
+        ) { locations, cached ->
+            cached ?: return@combine null
+            val location = locations.firstOrNull { it.toDomain().locationKey == locationKey }?.toDomain()
+                ?: SavedLocation.DEFAULT_NEW_DELHI
+            decodeCachedReport(location, cached, isFromCache = false)
         }
 
-    override suspend fun getPrimaryOrFallbackLocation(): LocationPoint =
-        withContext(Dispatchers.IO) {
-            savedLocationDao.getPrimary()?.let {
-                LocationPoint(
-                    latitude = it.latitude,
-                    longitude = it.longitude,
-                    displayName = it.name,
-                    region = it.region,
-                    country = it.country
-                )
-            } ?: LocationPoint.DEFAULT_FALLBACK
+    override fun observeLatestCachedWeather(): Flow<WeatherReport?> =
+        combine(
+            savedLocationDao.observeAll(),
+            weatherCacheDao.observeLatest()
+        ) { locations, cached ->
+            cached ?: return@combine null
+            val matchingLocation = locations
+                .map { it.toDomain() }
+                .firstOrNull { it.locationKey == cached.locationKey }
+                ?: locations.firstOrNull()?.toDomain()
+                ?: SavedLocation.DEFAULT_NEW_DELHI
+            decodeCachedReport(matchingLocation, cached, isFromCache = false)
         }
 
-    override suspend fun refreshWeather(location: LocationPoint): Result<WeatherSnapshot> =
+    override suspend fun ensureSeededOrResolvePrimaryLocation(): SavedLocation =
         withContext(Dispatchers.IO) {
-            runCatching {
-                val response = forecastApi.getForecast(
-                    latitude = location.latitude,
-                    longitude = location.longitude
+            savedLocationDao.seedDefaultNewDelhiIfEmpty().toDomain()
+        }
+
+    override suspend fun getCachedWeather(location: SavedLocation): WeatherReport? =
+        withContext(Dispatchers.IO) {
+            val cached = weatherCacheDao.getByLocationKey(location.locationKey) ?: return@withContext null
+            decodeCachedReport(location, cached, isFromCache = true)
+        }
+
+    override suspend fun refreshWeather(location: SavedLocation): Result<WeatherReport> =
+        withContext(Dispatchers.IO) {
+            try {
+                val (forecastDto, airQualityDto) = coroutineScope {
+                    val forecastDeferred = async {
+                        forecastApi.getForecast(
+                            latitude = location.latitude,
+                            longitude = location.longitude
+                        )
+                    }
+                    val airQualityDeferred = async {
+                        runCatching {
+                            airQualityApi.getAirQuality(
+                                latitude = location.latitude,
+                                longitude = location.longitude
+                            )
+                        }.getOrNull()
+                    }
+                    forecastDeferred.await() to airQualityDeferred.await()
+                }
+
+                val nowMillis = System.currentTimeMillis()
+                val entity = CachedWeatherEntity(
+                    locationKey = location.locationKey,
+                    forecastJson = json.encodeToString(forecastDto),
+                    airQualityJson = airQualityDto?.let { json.encodeToString(it) },
+                    updatedAtEpochMillis = nowMillis
                 )
-                val snapshot = mapForecastToSnapshot(location, response)
-                val cacheEntity = WeatherCacheEntity(
-                    cacheKey = WeatherCacheEntity.ACTIVE_KEY,
-                    locationName = snapshot.locationName,
-                    regionLabel = snapshot.regionLabel,
-                    latitude = snapshot.latitude,
-                    longitude = snapshot.longitude,
-                    snapshotJson = json.encodeToString(snapshot),
-                    updatedAtEpochMillis = snapshot.fetchedAtEpochMillis
-                )
-                weatherDao.upsertCache(cacheEntity)
+                weatherCacheDao.upsert(entity)
                 runCatching { VatavaranamWidget.updateAllWidgets(context) }
-                snapshot
+
+                val report = mapToWeatherReport(
+                    location = location,
+                    forecast = forecastDto,
+                    airQuality = airQualityDto,
+                    updatedAtEpochMillis = nowMillis,
+                    isFromCache = false
+                )
+                Result.success(report)
+            } catch (networkError: Throwable) {
+                val cached = weatherCacheDao.getByLocationKey(location.locationKey)
+                    ?: weatherCacheDao.getLatestOnce()
+                val fallbackReport = cached?.let { decodeCachedReport(location, it, isFromCache = true) }
+                if (fallbackReport != null) {
+                    Result.success(fallbackReport)
+                } else {
+                    Result.failure(networkError)
+                }
             }
         }
 
-    override suspend fun searchLocations(query: String): Result<List<LocationPoint>> =
+    override suspend fun searchCities(query: String): Result<List<GeocodedCity>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                geocodingApi.searchLocations(query = query).results.map { item ->
-                    LocationPoint(
-                        latitude = item.latitude,
-                        longitude = item.longitude,
-                        displayName = item.name,
-                        region = item.admin1,
-                        country = item.country
+                geocodingApi.searchCities(name = query).results.map { dto ->
+                    GeocodedCity(
+                        id = dto.id,
+                        name = dto.name,
+                        admin1 = dto.admin1,
+                        country = dto.country,
+                        countryCode = dto.countryCode,
+                        latitude = dto.latitude,
+                        longitude = dto.longitude
                     )
                 }
             }
         }
 
-    override suspend fun selectAndSaveLocation(location: LocationPoint) {
+    override suspend fun saveCity(city: GeocodedCity, pinToTop: Boolean): SavedLocation =
         withContext(Dispatchers.IO) {
-            savedLocationDao.saveAndMarkPrimary(
-                SavedLocationEntity(
-                    name = location.displayName,
-                    region = location.region,
-                    country = location.country,
-                    latitude = location.latitude,
-                    longitude = location.longitude,
-                    isPrimary = true,
-                    createdAtEpochMillis = System.currentTimeMillis()
-                )
-            )
+            savedLocationDao.saveCity(
+                entity = SavedLocationEntity.fromDomain(city.toSavedLocation()),
+                pinToTop = pinToTop
+            ).toDomain()
+        }
+
+    override suspend fun saveOrUpdateCurrentGpsLocation(location: SavedLocation): SavedLocation =
+        withContext(Dispatchers.IO) {
+            savedLocationDao.upsertCurrentGps(
+                SavedLocationEntity.fromDomain(location.copy(isCurrentGps = true))
+            ).toDomain()
+        }
+
+    override suspend fun pinLocation(id: Long) {
+        withContext(Dispatchers.IO) {
+            savedLocationDao.pinLocation(id)
+        }
+    }
+
+    override suspend fun unpinLocation(id: Long) {
+        withContext(Dispatchers.IO) {
+            savedLocationDao.unpinLocation(id)
+        }
+    }
+
+    override suspend fun reorderLocations(orderedIds: List<Long>) {
+        withContext(Dispatchers.IO) {
+            savedLocationDao.reorderLocations(orderedIds)
         }
     }
 
@@ -127,59 +186,109 @@ class WeatherRepositoryImpl(
         }
     }
 
-    private fun mapForecastToSnapshot(
-        location: LocationPoint,
-        response: OpenMeteoForecastResponse
-    ): WeatherSnapshot {
-        val current = response.current ?: error("Open-Meteo returned empty current block")
-        val hourlyDto = response.hourly
-        val dailyDto = response.daily
+    private fun decodeCachedReport(
+        location: SavedLocation,
+        cached: CachedWeatherEntity,
+        isFromCache: Boolean
+    ): WeatherReport? = runCatching {
+        val forecast = json.decodeFromString<ForecastResponseDto>(cached.forecastJson)
+        val airQuality = cached.airQualityJson?.let {
+            runCatching { json.decodeFromString<AirQualityResponseDto>(it) }.getOrNull()
+        }
+        mapToWeatherReport(
+            location = location,
+            forecast = forecast,
+            airQuality = airQuality,
+            updatedAtEpochMillis = cached.updatedAtEpochMillis,
+            isFromCache = isFromCache
+        )
+    }.getOrNull()
 
-        val hourlyCount = hourlyDto?.time?.size ?: 0
-        val hourlyList = (0 until minOf(hourlyCount, 24)).map { idx ->
+    private fun mapToWeatherReport(
+        location: SavedLocation,
+        forecast: ForecastResponseDto,
+        airQuality: AirQualityResponseDto?,
+        updatedAtEpochMillis: Long,
+        isFromCache: Boolean
+    ): WeatherReport {
+        val currentDto = forecast.current ?: error("Open-Meteo forecast missing current block")
+        val current = CurrentWeather(
+            time = currentDto.time,
+            temperatureC = currentDto.temperature2m,
+            relativeHumidityPercent = currentDto.relativeHumidity2m,
+            apparentTemperatureC = currentDto.apparentTemperature,
+            isDay = currentDto.isDay == 1,
+            precipitationMm = currentDto.precipitation,
+            rainMm = currentDto.rain,
+            showersMm = currentDto.showers,
+            snowfallCm = currentDto.snowfall,
+            weatherCode = currentDto.weatherCode,
+            cloudCoverPercent = currentDto.cloudCover,
+            pressureMslHpa = currentDto.pressureMsl,
+            surfacePressureHpa = currentDto.surfacePressure,
+            windSpeedKmh = currentDto.windSpeed10m,
+            windDirectionDegrees = currentDto.windDirection10m,
+            windGustsKmh = currentDto.windGusts10m
+        )
+
+        val hourlyDto = forecast.hourly
+        val hourlySize = hourlyDto?.time?.size ?: 0
+        val hourly = (0 until minOf(hourlySize, 24)).map { i ->
             HourlyForecast(
-                isoTime = hourlyDto!!.time[idx],
-                temperatureC = hourlyDto.temperature2m.getOrElse(idx) { current.temperature2m },
-                weatherCode = hourlyDto.weatherCode.getOrElse(idx) { current.weatherCode },
-                precipitationProbability = hourlyDto.precipitationProbability.getOrElse(idx) { 0 },
-                windSpeedKmh = hourlyDto.windSpeed10m.getOrElse(idx) { current.windSpeed10m }
+                time = hourlyDto!!.time[i],
+                temperatureC = hourlyDto.temperature2m.getOrElse(i) { current.temperatureC },
+                apparentTemperatureC = hourlyDto.apparentTemperature.getOrElse(i) { current.apparentTemperatureC },
+                precipitationProbabilityPercent = hourlyDto.precipitationProbability.getOrElse(i) { 0 },
+                precipitationMm = hourlyDto.precipitation.getOrElse(i) { 0.0 },
+                weatherCode = hourlyDto.weatherCode.getOrElse(i) { current.weatherCode },
+                visibilityMeters = hourlyDto.visibility.getOrElse(i) { 10_000.0 },
+                uvIndex = hourlyDto.uvIndex.getOrElse(i) { 0.0 },
+                isDay = hourlyDto.isDay.getOrElse(i) { if (current.isDay) 1 else 0 } == 1
             )
         }
 
-        val dailyCount = dailyDto?.time?.size ?: 0
-        val dailyList = (0 until minOf(dailyCount, 7)).map { idx ->
+        val dailyDto = forecast.daily
+        val dailySize = dailyDto?.time?.size ?: 0
+        val daily = (0 until minOf(dailySize, 7)).map { i ->
             DailyForecast(
-                isoDate = dailyDto!!.time[idx],
-                weatherCode = dailyDto.weatherCode.getOrElse(idx) { current.weatherCode },
-                tempMaxC = dailyDto.temperature2mMax.getOrElse(idx) { current.temperature2m },
-                tempMinC = dailyDto.temperature2mMin.getOrElse(idx) { current.temperature2m },
-                precipitationProbabilityMax = dailyDto.precipitationProbabilityMax.getOrElse(idx) { 0 },
-                uvIndexMax = dailyDto.uvIndexMax.getOrElse(idx) { 0.0 },
-                sunriseIso = dailyDto.sunrise.getOrElse(idx) { "" },
-                sunsetIso = dailyDto.sunset.getOrElse(idx) { "" }
+                date = dailyDto!!.time[i],
+                weatherCode = dailyDto.weatherCode.getOrElse(i) { current.weatherCode },
+                tempMaxC = dailyDto.temperature2mMax.getOrElse(i) { current.temperatureC },
+                tempMinC = dailyDto.temperature2mMin.getOrElse(i) { current.temperatureC },
+                apparentTempMaxC = dailyDto.apparentTemperatureMax.getOrElse(i) { current.apparentTemperatureC },
+                apparentTempMinC = dailyDto.apparentTemperatureMin.getOrElse(i) { current.apparentTemperatureC },
+                sunrise = dailyDto.sunrise.getOrElse(i) { "" },
+                sunset = dailyDto.sunset.getOrElse(i) { "" },
+                uvIndexMax = dailyDto.uvIndexMax.getOrElse(i) { 0.0 },
+                precipitationSumMm = dailyDto.precipitationSum.getOrElse(i) { 0.0 },
+                precipitationProbabilityMaxPercent = dailyDto.precipitationProbabilityMax.getOrElse(i) { 0 },
+                windSpeedMaxKmh = dailyDto.windSpeed10mMax.getOrElse(i) { current.windSpeedKmh }
             )
         }
 
-        val currentUv = hourlyDto?.uvIndex?.firstOrNull()
-            ?: dailyList.firstOrNull()?.uvIndexMax
-            ?: 0.0
+        val aqDto = airQuality?.current
+        val aqiInfo = aqDto?.let {
+            AirQualityInfo(
+                usAqi = it.usAqi,
+                europeanAqi = it.europeanAqi,
+                pm10 = it.pm10,
+                pm25 = it.pm25,
+                carbonMonoxide = it.carbonMonoxide,
+                nitrogenDioxide = it.nitrogenDioxide,
+                sulphurDioxide = it.sulphurDioxide,
+                ozone = it.ozone
+            )
+        }
 
-        return WeatherSnapshot(
-            locationName = location.displayName,
-            regionLabel = location.subtitle,
-            latitude = response.latitude,
-            longitude = response.longitude,
-            currentTempC = current.temperature2m,
-            apparentTempC = current.apparentTemperature,
-            humidityPercent = current.relativeHumidity2m,
-            windSpeedKmh = current.windSpeed10m,
-            surfacePressureHpa = current.surfacePressure,
-            weatherCode = current.weatherCode,
-            isDay = current.isDay == 1,
-            uvIndex = currentUv,
-            hourly = hourlyList,
-            daily = dailyList,
-            fetchedAtEpochMillis = System.currentTimeMillis()
+        return WeatherReport(
+            location = location,
+            timezone = forecast.timezone,
+            current = current,
+            hourly = hourly,
+            daily = daily,
+            airQuality = aqiInfo,
+            updatedAtEpochMillis = updatedAtEpochMillis,
+            isFromCache = isFromCache
         )
     }
 }
