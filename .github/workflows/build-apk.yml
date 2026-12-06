@@ -49,9 +49,12 @@ jobs:
       - name: Run Unit Test Suite (QA Gate)
         run: |
           set -o pipefail
-          if ! ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee gradle-test.log; then
-            ERR_TAIL=$(tail -n 80 gradle-test.log | tr '\n' ' ')
-            echo "::error title=Gradle QA Failure::$ERR_TAIL"
+          if ! ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log; then
+            ERR_SUMMARY=$(grep -E "(^e: |^> Task |FAILURE:|What went wrong:|^\* |Caused by:|Execution failed)" gradle-test.log | head -n 40 | tr '\n' ' ')
+            if [ -z "$ERR_SUMMARY" ]; then
+              ERR_SUMMARY=$(tail -n 35 gradle-test.log | tr '\n' ' ')
+            fi
+            echo "::error title=Gradle QA Failure::$ERR_SUMMARY"
             exit 1
           fi
 
