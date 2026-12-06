@@ -19,7 +19,7 @@ import `in`.satishyadav.vatavaranam.domain.model.HourlyForecast
 import `in`.satishyadav.vatavaranam.domain.model.SavedLocation
 import `in`.satishyadav.vatavaranam.domain.model.WeatherReport
 import `in`.satishyadav.vatavaranam.domain.repository.WeatherRepository
-import `in`.satishyadav.vatavaranam.widget.VatavaranamWidget
+import `in`.satishyadav.vatavaranam.widget.VatavaranamGlanceWidget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -125,7 +125,7 @@ class WeatherRepositoryImpl(
                     updatedAtEpochMillis = nowMillis
                 )
                 weatherCacheDao.upsert(entity)
-                runCatching { VatavaranamWidget.updateAllWidgets(context) }
+                runCatching { VatavaranamGlanceWidget.updateAllWidgets(context) }
 
                 val report = mapToWeatherReport(
                     location = location,

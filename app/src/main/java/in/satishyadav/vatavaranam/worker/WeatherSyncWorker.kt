@@ -1,4 +1,4 @@
-package `in`.satishyadav.vatavaranam.data.worker
+package `in`.satishyadav.vatavaranam.worker
 
 import android.content.Context
 import androidx.work.Constraints
@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import `in`.satishyadav.vatavaranam.VatavaranamApplication
+import `in`.satishyadav.vatavaranam.widget.VatavaranamGlanceWidget
 import java.util.concurrent.TimeUnit
 
 class WeatherSyncWorker(
@@ -19,7 +20,11 @@ class WeatherSyncWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? VatavaranamApplication ?: return Result.failure()
         val refreshResult = app.container.refreshWeatherUseCase()
-        return if (refreshResult.isSuccess) Result.success() else Result.retry()
+        if (refreshResult.isSuccess) {
+            runCatching { VatavaranamGlanceWidget.updateAllWidgets(applicationContext) }
+            return Result.success()
+        }
+        return Result.retry()
     }
 
     companion object {

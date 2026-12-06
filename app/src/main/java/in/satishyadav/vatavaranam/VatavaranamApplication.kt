@@ -1,8 +1,8 @@
 package `in`.satishyadav.vatavaranam
 
 import android.app.Application
-import `in`.satishyadav.vatavaranam.data.worker.WeatherSyncWorker
 import `in`.satishyadav.vatavaranam.di.AppContainer
+import `in`.satishyadav.vatavaranam.worker.WeatherSyncWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
