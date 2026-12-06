@@ -13,6 +13,9 @@ class ObserveWeatherUseCase(
 
     fun observeForLocation(locationKey: String): Flow<WeatherReport?> =
         repository.observeCachedWeather(locationKey)
+
+    fun observeAllByLocationKey(): Flow<Map<String, WeatherReport>> =
+        repository.observeAllCachedWeather()
 }
 
 class RefreshWeatherUseCase(

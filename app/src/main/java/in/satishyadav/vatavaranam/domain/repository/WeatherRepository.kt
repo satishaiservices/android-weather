@@ -9,6 +9,7 @@ interface WeatherRepository {
     fun observeSavedLocations(): Flow<List<SavedLocation>>
     fun observeCachedWeather(locationKey: String): Flow<WeatherReport?>
     fun observeLatestCachedWeather(): Flow<WeatherReport?>
+    fun observeAllCachedWeather(): Flow<Map<String, WeatherReport>>
 
     suspend fun ensureSeededOrResolvePrimaryLocation(): SavedLocation
     suspend fun refreshWeather(location: SavedLocation): Result<WeatherReport>

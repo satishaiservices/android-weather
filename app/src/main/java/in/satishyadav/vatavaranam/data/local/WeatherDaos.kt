@@ -145,6 +145,9 @@ interface WeatherCacheDao {
     @Query("SELECT * FROM cached_weather ORDER BY updatedAtEpochMillis DESC LIMIT 1")
     fun observeLatest(): Flow<CachedWeatherEntity?>
 
+    @Query("SELECT * FROM cached_weather")
+    fun observeAll(): Flow<List<CachedWeatherEntity>>
+
     @Query("SELECT * FROM cached_weather WHERE locationKey = :locationKey LIMIT 1")
     suspend fun getByLocationKey(locationKey: String): CachedWeatherEntity?
 

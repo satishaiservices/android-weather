@@ -68,6 +68,23 @@ class WeatherRepositoryImpl(
             decodeCachedReport(matchingLocation, cached, isFromCache = false)
         }
 
+    override fun observeAllCachedWeather(): Flow<Map<String, WeatherReport>> =
+        combine(
+            savedLocationDao.observeAll(),
+            weatherCacheDao.observeAll()
+        ) { locations, cachedList ->
+            val domainLocations = locations.map { it.toDomain() }
+            buildMap {
+                cachedList.forEach { cached ->
+                    val location = domainLocations.firstOrNull { it.locationKey == cached.locationKey }
+                        ?: return@forEach
+                    decodeCachedReport(location, cached, isFromCache = false)?.let { report ->
+                        put(location.locationKey, report)
+                    }
+                }
+            }
+        }
+
     override suspend fun ensureSeededOrResolvePrimaryLocation(): SavedLocation =
         withContext(Dispatchers.IO) {
             savedLocationDao.seedDefaultNewDelhiIfEmpty().toDomain()
