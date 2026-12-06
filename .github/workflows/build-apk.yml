@@ -50,11 +50,28 @@ jobs:
         run: |
           set -o pipefail
           if ! ./gradlew testDebugUnitTest --no-daemon 2>&1 | tee gradle-test.log; then
-            ERR_SUMMARY=$(grep -E "(^e: |^> Task |FAILURE:|What went wrong:|^\* |Caused by:|Execution failed)" gradle-test.log | head -n 40 | tr '\n' ' ')
-            if [ -z "$ERR_SUMMARY" ]; then
+            TEST_FAILURES=$(python3 - << 'PYEOF'
+          import glob, xml.etree.ElementTree as ET
+          msgs = []
+          for f in sorted(glob.glob("app/build/test-results/testDebugUnitTest/TEST-*.xml")):
+              root = ET.parse(f).getroot()
+              for tc in root.findall("testcase"):
+                  for tag in ("failure", "error"):
+                      el = tc.find(tag)
+                      if el is not None:
+                          cls = tc.attrib.get("classname", "")
+                          name = tc.attrib.get("name", "")
+                          msg = (el.attrib.get("message") or el.text or "").replace("\n", " ")[:300]
+                          msgs.append(f"{cls}.{name}: {msg}")
+          print(" | ".join(msgs))
+          PYEOF
+            )
+            if [ -n "$TEST_FAILURES" ]; then
+              echo "::error title=Unit Test Failures::$TEST_FAILURES"
+            else
               ERR_SUMMARY=$(tail -n 35 gradle-test.log | tr '\n' ' ')
+              echo "::error title=Gradle QA Failure::$ERR_SUMMARY"
             fi
-            echo "::error title=Gradle QA Failure::$ERR_SUMMARY"
             exit 1
           fi
 
