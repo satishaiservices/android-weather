@@ -47,7 +47,13 @@ jobs:
 
       # Step 1: Mandatory QA Gate
       - name: Run Unit Test Suite (QA Gate)
-        run: ./gradlew testDebugUnitTest --no-daemon
+        run: |
+          set -o pipefail
+          if ! ./gradlew testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee gradle-test.log; then
+            ERR_TAIL=$(tail -n 80 gradle-test.log | tr '\n' ' ')
+            echo "::error title=Gradle QA Failure::$ERR_TAIL"
+            exit 1
+          fi
 
       - name: Upload Unit Test Reports
         if: always()
