@@ -3,13 +3,19 @@ package `in`.satishyadav.vatavaranam.data.remote
 import `in`.satishyadav.vatavaranam.domain.model.AqiCategory
 import `in`.satishyadav.vatavaranam.domain.model.WeatherCondition
 import kotlinx.coroutines.test.runTest
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import retrofit2.HttpException
+import java.net.SocketTimeoutException
+import java.util.concurrent.TimeUnit
 
 class OpenMeteoApiTest {
 
@@ -171,5 +177,38 @@ class OpenMeteoApiTest {
         assertEquals(1, response.results.size)
         assertEquals("Bengaluru", response.results.first().name)
         assertEquals("IN", response.results.first().countryCode)
+    }
+
+    @Test
+    fun `HTTP 500 server error surfaces HttpException cleanly`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(500).setBody("""{"error":true,"reason":"Internal error"}"""))
+
+        val api = NetworkClientFactory.createForecastApi(baseUrl = server.url("/").toString())
+        val result = runCatching { api.getForecast(latitude = 28.6139, longitude = 77.2090) }
+
+        assertTrue(result.isFailure)
+        val exception = result.exceptionOrNull()
+        assertTrue(exception is HttpException)
+        assertEquals(500, (exception as HttpException).code())
+    }
+
+    @Test
+    fun `socket timeout is handled gracefully without hanging`() = runTest {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+
+        val fastTimeoutClient = OkHttpClient.Builder()
+            .connectTimeout(250, TimeUnit.MILLISECONDS)
+            .readTimeout(250, TimeUnit.MILLISECONDS)
+            .addInterceptor(NetworkClientFactory.createUserAgentInterceptor())
+            .build()
+
+        val api = NetworkClientFactory.createForecastApi(
+            baseUrl = server.url("/").toString(),
+            client = fastTimeoutClient
+        )
+        val result = runCatching { api.getForecast(latitude = 28.6139, longitude = 77.2090) }
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is SocketTimeoutException)
     }
 }

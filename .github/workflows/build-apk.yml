@@ -1,0 +1,107 @@
+name: Build & QA Vātāvaraṇam APKs
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  qa-and-build:
+    name: Unit Tests & APK Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Ensure Gradle Wrapper is ready
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ] || [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 9.3.1
+          fi
+          chmod +x gradlew
+
+      # Step 1: Mandatory QA Gate
+      - name: Run Unit Test Suite (QA Gate)
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Upload Unit Test Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
+          retention-days: 14
+
+      # Step 2: Build Debug & Release APKs
+      - name: Build Debug APK
+        run: |
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk weather.apk
+          sha256sum weather.apk > weather.apk.sha256
+
+      - name: Prepare Release Keystore (Secret or Ephemeral CI PKCS12)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            KEYSTORE_PATH="$RUNNER_TEMP/release-keystore.p12"
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            echo "VATAVARANAM_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "VATAVARANAM_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "VATAVARANAM_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "VATAVARANAM_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            KEYSTORE_PATH="$RUNNER_TEMP/ci-ephemeral-release.p12"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_PATH" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 365 \
+              -alias vatavaranam-ci \
+              -storepass vatavaranam-ci-pass \
+              -keypass vatavaranam-ci-pass \
+              -dname "CN=Vatavaranam CI, OU=Mobile, O=Satish Yadav, L=Bengaluru, S=KA, C=IN"
+            echo "VATAVARANAM_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+            echo "VATAVARANAM_KEYSTORE_PASSWORD=vatavaranam-ci-pass" >> "$GITHUB_ENV"
+            echo "VATAVARANAM_KEY_ALIAS=vatavaranam-ci" >> "$GITHUB_ENV"
+            echo "VATAVARANAM_KEY_PASSWORD=vatavaranam-ci-pass" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build Signed Release APK
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk weather-release.apk
+          sha256sum weather-release.apk > weather-release.apk.sha256
+
+      # Step 3: Publish Artifacts
+      - name: Publish weather.apk & weather-release.apk Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: vatavaranam-apks
+          path: |
+            weather.apk
+            weather.apk.sha256
+            weather-release.apk
+            weather-release.apk.sha256
+          retention-days: 30

@@ -2,7 +2,7 @@
 -keepattributes Signature, InnerClasses, EnclosingMethod
 -keepattributes SourceFile, LineNumberTable
 
-# Kotlinx Serialization
+# Kotlinx Serialization (DTOs & Navigation routes)
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.SerializationKt
 -keep,includedescriptorclasses class in.satishyadav.vatavaranam.data.remote.dto.**$$serializer { *; }
@@ -12,3 +12,11 @@
 -keepclasseswithmembers class in.satishyadav.vatavaranam.data.remote.dto.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+-keep,includedescriptorclasses class in.satishyadav.vatavaranam.ui.navigation.**$$serializer { *; }
+-keepclassmembers class in.satishyadav.vatavaranam.ui.navigation.** {
+    *** Companion;
+}
+
+# Glance Widget ActionCallbacks & WorkManager Workers
+-keep class in.satishyadav.vatavaranam.widget.** { *; }
+-keep class in.satishyadav.vatavaranam.worker.** { *; }

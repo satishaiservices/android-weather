@@ -12,8 +12,8 @@ A 100% standalone, serverless native Android weather application built with Kotl
   - **Emerald Sage**: Mint / Forest
   - **Crimson Slate**: Alabaster / Obsidian
   - Automatic 06:00 AM / 06:00 PM clock-boundary switching via `DayNightScheduler` + `BroadcastReceiver` (`ACTION_TIME_CHANGED`, `ACTION_TIMEZONE_CHANGED`, `ACTION_DATE_CHANGED`), or manual `Daylight` / `Night` overrides.
-- **Home Screen Widget**: Jetpack Glance 1.2.0 Material 3 widget (`VatavaranamWidget`).
-- **Zero Local SDK Cloud Build Ready**: Configured for Gradle 9.3.1, AGP 9.1.0 (built-in Kotlin), Kotlin 2.4.20, KSP 2.3.14, JVM Target 21, `minSdk = 29`, `targetSdk = 36`, `compileSdk = 37`, plus GitHub Actions CI ([android-build.yml](.github/workflows/android-build.yml)).
+- **Home Screen Widget**: Jetpack Glance 1.2.0 responsive widget (`VatavaranamGlanceWidget`).
+- **Zero Local SDK Cloud Build Ready**: Configured for Gradle 9.3.1, AGP 9.1.0 (built-in Kotlin), Kotlin 2.4.20, KSP 2.3.14, JVM Target 21, `minSdk = 29`, `targetSdk = 36`, `compileSdk = 37`, plus GitHub Actions QA & APK pipeline ([build-apk.yml](.github/workflows/build-apk.yml)).
 
 ## Repository
 

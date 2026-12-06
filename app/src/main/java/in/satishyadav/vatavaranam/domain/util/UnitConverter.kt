@@ -49,6 +49,8 @@ object UnitConverter {
 
     fun celsiusToFahrenheit(celsius: Double): Double = (celsius * 9.0 / 5.0) + 32.0
 
+    fun fahrenheitToCelsius(fahrenheit: Double): Double = (fahrenheit - 32.0) * 5.0 / 9.0
+
     fun convertTemperature(celsius: Double, unit: TemperatureUnit): Double = when (unit) {
         TemperatureUnit.CELSIUS -> celsius
         TemperatureUnit.FAHRENHEIT -> celsiusToFahrenheit(celsius)
@@ -61,6 +63,8 @@ object UnitConverter {
 
     fun kmhToMph(kmh: Double): Double = kmh * KMH_TO_MPH_FACTOR
 
+    fun mphToKmh(mph: Double): Double = mph / KMH_TO_MPH_FACTOR
+
     fun convertWindSpeed(kmh: Double, unit: WindSpeedUnit): Double = when (unit) {
         WindSpeedUnit.KMH -> kmh
         WindSpeedUnit.MPH -> kmhToMph(kmh)
@@ -72,6 +76,8 @@ object UnitConverter {
     }
 
     fun hpaToInHg(hpa: Double): Double = hpa * HPA_TO_INHG_FACTOR
+
+    fun inHgToHpa(inHg: Double): Double = inHg / HPA_TO_INHG_FACTOR
 
     fun convertPressure(hpa: Double, unit: PressureUnit): Double = when (unit) {
         PressureUnit.HPA -> hpa
